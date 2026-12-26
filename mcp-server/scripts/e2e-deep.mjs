@@ -84,6 +84,24 @@ try {
   process.exit(1);
 }
 
+// Fresh editor sessions may start with no scene loaded: open the first scene asset found in the
+// content database (GameProject.DefaultScene uses Flax guid byte order, not .NET Guid.Parse order).
+{
+  const { json: scenes } = await callTool("flax_list_scenes");
+  if (!scenes || scenes.length === 0) {
+    const { json: assets } = await callTool("flax_list_assets", { itemType: "Scene", limit: 5 });
+    const sceneItem = assets.items?.[0];
+    if (!sceneItem) throw new Error("No scene asset found in the project content database");
+    console.log("No scene loaded - opening " + sceneItem.path);
+    await callTool("flax_open_scene", { path: sceneItem.path });
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const { json: s2 } = await callTool("flax_list_scenes");
+      if (s2 && s2.length) break;
+    }
+  }
+}
+
 const matPath = "Content/MCP_DeepMat.flax";
 const instPath = "Content/MCP_DeepMatInst.flax";
 const skinnedPath = "Content/MCP_DeepSkinned.flax";

@@ -15,7 +15,7 @@ public class FlaxMCPEditor : GameEditorModule
 
         // The HTTP bridge uses TcpListener/NetworkStream which are not in Flax's default C# references.
         var runtimeDir = Path.GetDirectoryName(typeof(object).Assembly.Location);
-        foreach (var name in new[] { "System.Net.Sockets.dll", "System.Collections.Immutable.dll", "System.Reflection.Metadata.dll" })
+        foreach (var name in new[] { "System.Net.Sockets.dll", "System.Collections.Immutable.dll", "System.Reflection.Metadata.dll", "System.Diagnostics.Process.dll" })
         {
             var path = Path.Combine(runtimeDir, name);
             if (File.Exists(path))

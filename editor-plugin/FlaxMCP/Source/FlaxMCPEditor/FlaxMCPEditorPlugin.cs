@@ -54,6 +54,9 @@ namespace FlaxMCPEditor
 
             _button = Editor.UI.ToolStrip.AddButton("MCP", OnToolbarButton);
 
+            McpServer.BridgePort = _bridge.Port;
+            McpMenu.Install();
+
             ScriptsBuilder.CompilationEnd += OnCompilationEnd;
             Level.ScriptsReloaded += OnScriptsReloaded;
 
@@ -79,6 +82,9 @@ namespace FlaxMCPEditor
                 _button.Dispose();
                 _button = null;
             }
+
+            McpMenu.Uninstall();
+            McpServer.Stop();
 
             _bridge?.Stop();
             _bridge = null;

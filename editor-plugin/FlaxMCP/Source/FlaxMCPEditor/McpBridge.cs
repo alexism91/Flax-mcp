@@ -73,6 +73,7 @@ namespace FlaxMCPEditor
             VisjectHandlers.Register(this);
             RigHandlers.Register(this);
             WorldHandlers.Register(this);
+            ServerHandlers.Register(this);
         }
 
         /// <summary>

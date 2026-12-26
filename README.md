@@ -136,6 +136,32 @@ node scripts/e2e-deep.mjs   # 20 vérifications profondes (Visject, rig, particu
 Dans l'éditeur, un bouton **MCP** apparaît dans la barre d'outils ; la log affiche
 `[FlaxMCP] HTTP bridge listening on http://127.0.0.1:8765/`.
 
+### Menu « MCP » dans l'éditeur
+
+Un menu de premier niveau **MCP** est ajouté à la barre de menus :
+
+| Entrée | Effet |
+|---|---|
+| Démarrer le serveur MCP | Lance `node mcp-server/dist/index.js` comme processus enfant de l'éditeur (stdin maintenu ouvert, sortie journalisée dans l'éditeur) |
+| Arrêter le serveur MCP | Termine le processus enfant |
+| Statut du serveur MCP | Pont, PID, chemin du serveur, projet |
+| Enregistrer mcp.json… | Dialogue d'enregistrement : écrit la configuration client (`mcpServers`) à l'emplacement choisi |
+| Installer pour VS Code (.vscode/mcp.json) | Fusionne l'entrée `flax` dans le format `servers` de VS Code, sans écraser le reste |
+| Installer pour Cursor (.cursor/mcp.json) | Fusionne l'entrée `flax` au format `mcpServers` de Cursor |
+| Copier la configuration MCP | Configuration JSON dans le presse-papiers |
+| Choisir le chemin du serveur… | Dialogue de fichier : mémorise l'entrée du serveur dans `Cache/flax-mcp-server.json` |
+| Ouvrir le dossier du serveur | Explorateur de fichiers sur le dossier du serveur |
+
+Résolution du chemin du serveur : `FLAX_MCP_SERVER` (fichier) ou `FLAX_MCP_REPO` (racine) →
+réglage utilisateur (`Cache/flax-mcp-server.json`) → recherche heuristique (`flax-mcp/mcp-server/dist/index.js`
+en remontant jusqu'à 4 dossiers parents depuis le projet). À défaut, le menu propose de le choisir.
+
+Note : le serveur MCP utilise le transport **stdio** ; les clients (Qwen, Claude, Cursor…) lancent normalement
+leur propre instance via `mcp.json`. Le démarrage depuis l'éditeur sert à vérifier que le serveur fonctionne
+et à le garder actif ; il reste en attente de requêtes JSON-RPC sur son stdin.
+Les mêmes opérations sont disponibles sans UI via le pont : `mcp.server_start`, `mcp.server_stop`,
+`mcp.server_status`, `mcp.export_config {path, format}`, `mcp.set_server_path {path}`.
+
 ## Catalogue des outils (141)
 
 ### Diagnostic & projet
