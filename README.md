@@ -370,7 +370,7 @@ GUID/nom/chemin hiérarchique (`Scene/Parent/Enfant`).
   ou `flax_visject_parameter_archetype` ; pour les paramètres, préférez `flax_visject_add_parameter`.
 - Quirks moteur vérifiés et compensés par le plugin : `PrefabManager.CreatePrefab` et `Editor.CreateVisualScript`
   renvoient `false` même en cas de succès (vérification sur disque à la place) ; les assets de scène utilisent
-  l'extension `.scene` (conversion automatique depuis `.flax`) ; `KeyboardKeys.Spacebar` est le nom réel
+  l'extension `.scene` et les prefabs `.prefab` (conversion automatique depuis `.flax`) ; `KeyboardKeys.Spacebar` est le nom réel
   (`Space` accepté en alias) ; les valeurs de nœuds Visject sont converties vers les types CLR de l'archétype
   (Guid, etc.) ; `Tag` se résout via la liste des tags du projet.
 

@@ -134,7 +134,7 @@ export function registerActorTools(server: McpServer, client: FlaxClient): void 
     });
 
   simpleTool(server, client, "flax_create_prefab", "actor.create_prefab",
-    "Create a prefab asset from an actor (e.g. Content/Prefabs/MyPrefab.flax).",
+    "Create a prefab asset from an actor. Flax prefabs use the .prefab extension (a .flax suffix is converted automatically). Path example: Content/Prefabs/MyPrefab.prefab",
     {
       id: actorRef,
       path: z.string().describe("Output prefab asset path"),

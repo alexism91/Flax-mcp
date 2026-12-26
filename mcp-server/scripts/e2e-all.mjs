@@ -77,10 +77,42 @@ async function call(name, args = {}, timeoutMs = 120000) {
   return { json, text, content: res.content ?? [] };
 }
 
+/** Waits for the end of any script compilation and returns the number of compilations done so far. */
+async function compilationsDone() {
+  for (let i = 0; i < 120; i++) {
+    try {
+      const { json } = await call("flax_compile_status", {}, 15000);
+      if (!json.isCompiling) return json.compilationsCount;
+    } catch {} // the bridge restarts during a reload
+    await sleep(500);
+  }
+  throw new Error("The editor is still compiling the scripts.");
+}
+let compilations = 0;
+
+/**
+ * Same as call(), but survives a script reload started by the editor itself: it recompiles sources marked as
+ * dirty when its window regains the focus, which breaks the command running at that moment. Retries once, and
+ * only if a compilation really happened, so a genuine failure is still reported.
+ */
+async function stableCall(name, args, timeoutMs) {
+  try {
+    const r = await call(name, args, timeoutMs);
+    if (name === "flax_compile_scripts") compilations = await compilationsDone();
+    return r;
+  } catch (err) {
+    const done = await compilationsDone();
+    if (done === compilations) throw err;
+    compilations = done;
+    console.log(`RETRY ${name} - the editor reloaded the scripts meanwhile (${err.message.split("\n")[0].slice(0, 100)})`);
+    return call(name, args, timeoutMs);
+  }
+}
+
 /** Call a tool expecting success. */
 async function ok(name, args = {}, timeoutMs = 120000) {
   try {
-    const r = await call(name, args, timeoutMs);
+    const r = await stableCall(name, args, timeoutMs);
     record(name, "pass");
     return r;
   } catch (err) {
@@ -92,12 +124,35 @@ async function ok(name, args = {}, timeoutMs = 120000) {
 /** Call a tool tolerating a clean engine refusal (recorded as warn). */
 async function maybe(name, args = {}, timeoutMs = 120000) {
   try {
-    const r = await call(name, args, timeoutMs);
+    const r = await stableCall(name, args, timeoutMs);
     record(name, "pass");
     return r;
   } catch (err) {
     record(name, "warn", err.message);
     return { json: null, text: err.message, content: [] };
+  }
+}
+
+/** Call a tool expecting a clean refusal: succeeding, or failing for another reason, is a defect. */
+async function refused(name, args, pattern) {
+  let message = null;
+  try {
+    await stableCall(name, args);
+  } catch (err) {
+    message = err.message;
+  }
+  if (message != null && pattern.test(message)) return record(name, "pass", "refused as expected");
+  record(name, "fail", message == null ? "should have been refused: " + JSON.stringify(args) : message);
+}
+
+/** Runs one group of tools. A failure skips the rest of the group only, not the following groups. */
+const aborted = [];
+async function section(label, fn) {
+  try {
+    await fn();
+  } catch (err) {
+    aborted.push(label);
+    console.error(`\nSection "${label}" aborted: ${err.message}\n`);
   }
 }
 
@@ -132,12 +187,24 @@ try {
   }
 }
 
+{
+  const { json: scenes } = await call("flax_list_scenes");
+  const edited = (scenes ?? []).filter((s) => s.isEdited).map((s) => s.name);
+  if (edited.length) {
+    console.error(`Unsaved changes in: ${edited.join(", ")}. This test discards them: save or reload the scene first.`);
+    child.kill();
+    process.exit(1);
+  }
+}
+
+compilations = await compilationsDone();
+
 const P = "Content/MCP_All";
 const ids = {};
 const tmpFiles = [];
 
 // ---- pre-clean leftovers from previously aborted runs ----
-for (const p of [P + "Mat.flax", P + "MatInst.flax", P + "Anim.flax", P + "Particles.flax", P + "Prefab.flax", P + "Scene.scene", P + "Scene.flax", P + "Imported.flax", P + "VisScript.flax"]) {
+for (const p of [P + "Mat.flax", P + "MatInst.flax", P + "Anim.flax", P + "Particles.flax", P + "Prefab.prefab", P + "Scene.scene", P + "Imported.flax", P + "VisScript.flax"]) {
   await maybe("flax_delete_asset", { path: p });
 }
 await maybe("flax_delete_script", { name: "MCP_AllScript" });
@@ -147,20 +214,22 @@ await maybe("flax_delete_script", { name: "MCP_AllScript" });
 }
 
 try {
-  // ---- A. diagnostic & admin reads ----
+  await section("A. diagnostic & admin reads", async () => {
   await ok("flax_ping");
   await ok("flax_project_info");
   await ok("flax_editor_state");
   await ok("flax_list_scenes");
   await ok("flax_config_targets");
   await ok("flax_server_status");
+  });
 
-  // ---- B. server lifecycle ----
+  await section("B. server lifecycle", async () => {
   await ok("flax_server_start");
   await ok("flax_server_status");
   await ok("flax_server_stop");
+  });
 
-  // ---- C. generic API ----
+  await section("C. generic API", async () => {
   await ok("flax_list_types", { nameContains: "Collider", baseType: "FlaxEngine.Actor", limit: 20 });
   await ok("flax_type_info", { type: "FlaxEngine.PointLight" });
   await ok("flax_get_property", { type: "FlaxEngine.Time", property: "TimeScale" });
@@ -175,8 +244,9 @@ try {
     ids.virtualAsset = json.id;
   }
   await ok("flax_execute_csharp", { code: "return Level.ScenesCount;" });
+  });
 
-  // ---- D. actor lifecycle ----
+  await section("D. actor lifecycle", async () => {
   {
     const { json } = await ok("flax_spawn_actor", { type: "cube", name: "MCP_AllCube", position: { x: 0, y: 150, z: 0 } });
     ids.cube = json.actor.id;
@@ -216,8 +286,9 @@ try {
   await ok("flax_get_component_property", { actorId: ids.cube, component: "PointLight", property: "Radius" });
   await ok("flax_get_component_property", { actorId: ids.cube, component: "PointLight" });
   await ok("flax_remove_component", { actorId: ids.cube, component: ids.light });
+  });
 
-  // ---- E. every spawn preset ----
+  await section("E. every spawn preset", async () => {
   const presets = ["empty", "sphere", "plane", "cylinder", "capsule", "cone", "pointLight", "spotLight",
     "directionalLight", "camera", "sky", "skybox", "decal", "particleEffect", "textRender", "uiCanvas",
     "audioSource", "rigidBody", "boxCollider", "sphereCollider", "capsuleCollider", "meshCollider",
@@ -233,8 +304,9 @@ try {
     }
   }
   await ok("flax_delete_actor", { id: ids.dup });
+  });
 
-  // ---- F. physics ----
+  await section("F. physics", async () => {
   await ok("flax_raycast", { origin: { x: 0, y: 600, z: 0 }, direction: { x: 0, y: -1, z: 0 } });
   await ok("flax_sphere_cast", { center: { x: 0, y: 600, z: 0 }, radius: 25, direction: { x: 0, y: -1, z: 0 } });
   await ok("flax_box_cast", { center: { x: 0, y: 600, z: 0 }, halfExtents: { x: 25, y: 25, z: 25 }, direction: { x: 0, y: -1, z: 0 } });
@@ -250,8 +322,9 @@ try {
     await ok("flax_add_torque", { actorId: ids.body, torque: { x: 0, y: 10, z: 0 } });
     await ok("flax_delete_actor", { id: ids.body });
   }
+  });
 
-  // ---- G. scripts ----
+  await section("G. scripts", async () => {
   await ok("flax_create_script", { name: "MCP_AllScript", template: "rotator", compile: false, overwrite: true });
   await ok("flax_compile_scripts", { waitSeconds: 180 }, 200000);
   await ok("flax_compile_status");
@@ -263,14 +336,17 @@ try {
   await ok("flax_remove_script", { id: ids.cube, script: "MCP_AllScript" });
   await ok("flax_delete_script", { name: "MCP_AllScript" });
   await ok("flax_compile_scripts", { waitSeconds: 180 }, 200000);
+  });
 
-  // ---- H. materials & Visject ----
+  await section("H. materials & Visject", async () => {
   await ok("flax_create_asset", { type: "Material", path: P + "Mat.flax" });
   await ok("flax_material_info", { material: P + "Mat.flax" });
   {
     const { json } = await ok("flax_visject_inspect", { asset: P + "Mat.flax" });
     ids.mainNode = json.nodes[0].id;
-    ids.mainInput = json.nodes[0].boxes.find((b) => !b.isOutput)?.id;
+    // The parameter is a Float: the first input of the node is the material layer, which cannot take it.
+    ids.mainInput = json.nodes[0].boxes.find((b) => !b.isOutput && !b.disabled && b.type === "Float")?.id;
+    ids.layerInput = json.nodes[0].boxes.find((b) => !b.isOutput && b.type === "Material")?.id;
   }
   {
     const { json } = await ok("flax_visject_parameter_archetype", { asset: P + "Mat.flax" });
@@ -290,6 +366,9 @@ try {
     ids.extraNode = json.id;
   }
   await ok("flax_visject_connect", { asset: P + "Mat.flax", fromNode: ids.getterNode, fromBox: ids.getterOut, toNode: ids.mainNode, toBox: ids.mainInput });
+  if (ids.layerInput != null) {
+    await refused("flax_visject_connect", { asset: P + "Mat.flax", fromNode: ids.getterNode, fromBox: ids.getterOut, toNode: ids.mainNode, toBox: ids.layerInput }, /not compatible/);
+  }
   await ok("flax_visject_save", { asset: P + "Mat.flax" });
   await ok("flax_material_parameters", { material: P + "Mat.flax" });
   await ok("flax_material_get_parameter", { material: P + "Mat.flax", name: "AllParam" });
@@ -298,8 +377,9 @@ try {
   await ok("flax_assign_material", { actorId: ids.cube, material: P + "MatInst.flax" });
   await ok("flax_visject_delete_node", { asset: P + "Mat.flax", node: ids.extraNode });
   await ok("flax_visject_save", { asset: P + "Mat.flax" });
+  });
 
-  // ---- I. rig / animation ----
+  await section("I. rig / animation", async () => {
   {
     const { json } = await ok("flax_spawn_actor", { type: "animatedModel", name: "MCP_AllRig" });
     ids.rig = json.actor.id;
@@ -359,8 +439,9 @@ return true;
     await maybe("flax_scene_animation_pause", { actorId: ids.sceneAnim });
     await ok("flax_scene_animation_stop", { actorId: ids.sceneAnim });
   }
+  });
 
-  // ---- J. particles ----
+  await section("J. particles", async () => {
   await ok("flax_create_asset", { type: "ParticleSystem", path: P + "Particles.flax" });
   {
     const { json } = await ok("flax_spawn_actor", { type: "particleEffect", name: "MCP_AllFx" });
@@ -374,9 +455,10 @@ return true;
   await ok("flax_particles_pause", { actorId: ids.fx });
   await ok("flax_particles_stop", { actorId: ids.fx });
   await ok("flax_particles_reset", { actorId: ids.fx });
-  await maybe("flax_particles_set_parameter", { actorId: ids.fx, track: "NoSuchTrack", name: "NoSuchParam", value: 1 });
+  await refused("flax_particles_set_parameter", { actorId: ids.fx, track: "NoSuchTrack", name: "NoSuchParam", value: 1 }, /has no parameter/);
+  });
 
-  // ---- K. terrain / foliage / ui / nav / scene info ----
+  await section("K. terrain / foliage / ui / nav / scene info", async () => {
   {
     const { json } = await ok("flax_spawn_actor", { type: "terrain", name: "MCP_AllTerrain" });
     ids.terrain = json.actor.id;
@@ -402,8 +484,9 @@ return true;
     await ok("flax_nav_info", { actorId: ids.nav });
   }
   await ok("flax_scene_info", {});
+  });
 
-  // ---- K2. audio / settings / environment probe ----
+  await section("K2. audio / settings / environment probe", async () => {
   {
     const { json } = await ok("flax_spawn_actor", { type: "audioSource", name: "MCP_AllAudio" });
     ids.audio = json.actor.id;
@@ -419,8 +502,9 @@ return true;
     ids.probe = json.actor.id;
     await maybe("flax_bake_env_probe", { actorId: ids.probe, timeout: 2000 }, 30000);
   }
+  });
 
-  // ---- K3. input ----
+  await section("K3. input", async () => {
   await ok("flax_input_axis", { name: "Horizontal" });
   {
     const { json: inputSettings } = await ok("flax_settings_get", { name: "Input" });
@@ -431,22 +515,29 @@ return true;
   await ok("flax_input_key", { key: "Space", mode: "down" });
   await ok("flax_input_mouse_button", { button: "Left", mode: "down" });
   await ok("flax_input_mouse_position");
+  });
 
-  // ---- L. prefabs ----
-  await ok("flax_create_prefab", { id: ids.cube, path: P + "Prefab.flax" });
+  await section("L. prefabs", async () => {
   {
-    const { json } = await ok("flax_spawn_prefab", { prefab: P + "Prefab.flax", position: { x: 300, y: 150, z: 0 }, name: "MCP_AllPrefabInst" });
+    // The .flax suffix must be converted: the engine only loads .prefab files.
+    const { json } = await ok("flax_create_prefab", { id: ids.cube, path: P + "Prefab.flax" });
+    assert(json.path.endsWith("MCP_AllPrefab.prefab"), `unexpected prefab path: ${json.path}`);
+  }
+  {
+    const { json } = await ok("flax_spawn_prefab", { prefab: P + "Prefab.prefab", position: { x: 300, y: 150, z: 0 }, name: "MCP_AllPrefabInst" });
     ids.prefabInst = json.id;
   }
   await ok("flax_apply_prefab", { id: ids.prefabInst });
   await ok("flax_break_prefab_link", { id: ids.prefabInst });
+  });
 
-  // ---- M. import / asset ops ----
+  await section("M. import / asset ops", async () => {
   {
     const source = path.resolve(__dirname, "..", "..", "..", "Screenshot.png");
     const { json } = await ok("flax_import_asset", { sourcePath: source, targetFolder: "Content" }, 150000);
     ids.imported = json.imported?.[0]?.id;
     assert(ids.imported, "import produced no asset");
+    assert(json.imported.length === 1 && json.imported[0].path.endsWith("Screenshot.flax"), "import reported other files: " + json.imported.map((i) => i.path).join(", "));
     await ok("flax_asset_info", { id: ids.imported });
     await ok("flax_move_asset", { id: ids.imported, newPath: P + "Imported.flax" });
     await ok("flax_asset_info", { path: P + "Imported.flax" });
@@ -456,9 +547,14 @@ return true;
   await ok("flax_list_assets", { limit: 20 });
   await ok("flax_create_visual_script", { path: P + "VisScript.flax" });
   await ok("flax_delete_asset", { path: P + "VisScript.flax" });
+  });
 
-  // ---- N. scenes ----
-  await ok("flax_create_scene", { path: P + "Scene.scene", open: true });
+  await section("N. scenes", async () => {
+  // The open scene now holds the test actors: it must be refused at once, without a modal dialog.
+  await ok("flax_rename_actor", { id: ids.cube, name: "MCP_AllCube" });
+  await refused("flax_create_scene", { path: P + "Scene.scene", open: true }, /Unsaved changes in/);
+  await refused("flax_open_scene", { path: "Content/Scenes/Main.scene" }, /Unsaved changes in/);
+  await ok("flax_create_scene", { path: P + "Scene.scene", open: true, unsaved: "discard" });
   await ok("flax_list_scenes");
   await ok("flax_scene_hierarchy", { depth: 3 });
   await ok("flax_save_scene", { all: true });
@@ -474,8 +570,9 @@ return true;
     const { json: s } = await call("flax_list_scenes");
     if (s.some((x) => x.name === "Main")) break;
   }
+  });
 
-  // ---- O. editor operations ----
+  await section("O. editor operations", async () => {
   {
     const r = await ok("flax_screenshot", { mode: "viewport" }, 60000);
     assert(r.content.some((c) => c.type === "image"), "screenshot returned no image");
@@ -506,8 +603,9 @@ return true;
   await ok("flax_build_game", { platform: "Windows64", configuration: "Development" });
   await ok("flax_build_status");
   await ok("flax_cancel_build", { waitForEnd: true }, 180000);
+  });
 
-  // ---- P. per-app config exports (Cache only, never real user configs) ----
+  await section("P. per-app config exports (Cache only, never real user configs)", async () => {
   for (const app of ["vscode", "cursor", "claude-code", "claude-desktop", "qwen", "qwen-project", "windsurf", "gemini"]) {
     const { json } = await ok("flax_install_config", { app, path: `Cache/mcp-all-${app}.json` });
     const content = JSON.parse(fs.readFileSync(json.path, "utf8"));
@@ -515,12 +613,13 @@ return true;
     assert(content[rootKey]?.flax?.command === "node", `bad config for ${app}`);
     tmpFiles.push(json.path);
   }
+  });
 
-  // ---- Q. cleanup ----
+  await section("Q. cleanup", async () => {
   for (const key of ["prefabInst", "cube", "rig", "rig2", "sceneAnim", "fx", "terrain", "foliage", "ui", "nav", "audio", "probe"]) {
     if (ids[key]) await maybe("flax_delete_actor", { id: ids[key] });
   }
-  for (const p of [P + "MatInst.flax", P + "Mat.flax", P + "Anim.flax", P + "Particles.flax", P + "Prefab.flax", P + "Scene.scene"]) {
+  for (const p of [P + "MatInst.flax", P + "Mat.flax", P + "Anim.flax", P + "Particles.flax", P + "Prefab.prefab", P + "Scene.scene"]) {
     await maybe("flax_delete_asset", { path: p });
   }
   await ok("flax_execute_csharp", {
@@ -533,10 +632,12 @@ foreach (var id in new[] { "${ids.looseObject}", "${ids.virtualAsset}" }) {
 return true;
 `,
   });
+  // Drop whatever the tests left in the open scene, so that saving everything keeps the project as it was.
+  await ok("flax_reload_scenes");
+  await sleep(1000);
   await ok("flax_save_all");
   await ok("flax_editor_state");
-} catch (err) {
-  console.error("\nSequence aborted: " + err.message);
+  });
 } finally {
   for (const f of tmpFiles) {
     try { fs.unlinkSync(f); } catch {}
@@ -554,10 +655,11 @@ for (const [, r] of results) {
 }
 console.log(`\nCoverage: ${results.size}/${allTools.length} tools exercised`);
 console.log(`pass=${pass} warn=${warn} fail=${fail} uncovered=${uncovered.length}`);
+if (aborted.length) console.log("ABORTED SECTIONS: " + aborted.join(" | "));
 if (uncovered.length) console.log("UNCOVERED: " + uncovered.join(", "));
 const fails = [...results.entries()].filter(([, r]) => finalStatus(r) === "fail");
 if (fails.length) console.log("FAILURES:\n" + fails.map(([n, r]) => `  ${n}: ${r.detail}`).join("\n"));
 const warns = [...results.entries()].filter(([, r]) => finalStatus(r) === "warn");
 if (warns.length) console.log("WARNINGS (engine refusals / preset limits):\n" + warns.map(([n, r]) => `  ${n}: ${r.detail}`).join("\n"));
 child.kill();
-process.exit(fail || uncovered.length ? 1 : 0);
+process.exit(fail || uncovered.length || aborted.length ? 1 : 0);

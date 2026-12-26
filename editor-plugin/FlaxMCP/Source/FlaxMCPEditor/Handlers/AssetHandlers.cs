@@ -111,6 +111,8 @@ namespace FlaxMCPEditor
             sourcePath = Path.GetFullPath(sourcePath);
             if (!File.Exists(sourcePath)) throw new McpException($"Source file not found: {sourcePath}");
             var targetFolder = ResolveFolder(JsonHelper.Str(args, "targetFolder"));
+            // Register the files written just before, otherwise they would be reported as imported.
+            Editor.Instance.ContentDatabase.RefreshFolder(targetFolder, false);
             var before = new HashSet<string>(targetFolder.Children.Select(c => c.Path), StringComparer.OrdinalIgnoreCase);
             Editor.Instance.ContentImporting.Import(sourcePath, targetFolder, true, null);
 
