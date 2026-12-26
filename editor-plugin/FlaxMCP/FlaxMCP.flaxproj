@@ -1,0 +1,14 @@
+{
+	"Name": "Flax MCP",
+	"Version": "1.0",
+	"Company": "",
+	"Copyright": "",
+	"GameTarget": "FlaxMCPTarget",
+	"EditorTarget": "FlaxMCPEditorTarget",
+	"References": [
+		{
+			"Name": "$(EnginePath)/Flax.flaxproj"
+		}
+	],
+	"MinEngineVersion": "1.13"
+}
