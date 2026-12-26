@@ -33,19 +33,19 @@ namespace FlaxMCPEditor
             menu.AddButton("Statut du serveur MCP", () => MessageBox.Show(StatusText(), "Flax MCP"));
             menu.AddSeparator();
             menu.AddButton("Enregistrer mcp.json…", () => Guard(SaveConfigDialog));
-            menu.AddButton("Installer pour VS Code (.vscode/mcp.json)", () => Guard(() =>
+            var install = menu.AddChildMenu("Installer pour…");
+            foreach (var t in McpServer.AppTargets)
             {
-                var path = McpServer.InstallConfig("vscode", StringUtils.CombinePaths(Globals.ProjectFolder, ".vscode", "mcp.json"));
-                MessageBox.Show($"Configuration VS Code installée :\n{path}", "Flax MCP");
-            }));
-            menu.AddButton("Installer pour Cursor (.cursor/mcp.json)", () => Guard(() =>
-            {
-                var path = McpServer.InstallConfig("cursor", StringUtils.CombinePaths(Globals.ProjectFolder, ".cursor", "mcp.json"));
-                MessageBox.Show($"Configuration Cursor installée :\n{path}", "Flax MCP");
-            }));
+                var target = t;
+                install.ContextMenu.AddButton(target.Label, () => Guard(() =>
+                {
+                    var path = McpServer.InstallConfig(target.RootKey, target.Path);
+                    MessageBox.Show($"Configuration {target.App} installée :\n{path}", "Flax MCP");
+                }));
+            }
             menu.AddButton("Copier la configuration MCP", () => Guard(() =>
             {
-                Clipboard.Text = McpServer.BuildConfig("generic").ToString();
+                Clipboard.Text = McpServer.BuildConfig("mcpServers").ToString();
                 MessageBox.Show("Configuration MCP copiée dans le presse-papiers.", "Flax MCP");
             }));
             menu.AddSeparator();
@@ -92,7 +92,7 @@ namespace FlaxMCPEditor
             var path = paths[0];
             if (!path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                 path += ".json";
-            File.WriteAllText(path, McpServer.BuildConfig("generic").ToString());
+            File.WriteAllText(path, McpServer.BuildConfig("mcpServers").ToString());
             MessageBox.Show($"Configuration enregistrée :\n{path}", "Flax MCP");
         }
 

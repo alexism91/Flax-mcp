@@ -5,7 +5,7 @@ scènes, acteurs, composants, assets, scripts C#, physique, animation, audio, pa
 settings, captures d'écran, builds… et **l'intégralité de l'API du moteur** grâce à trois couches
 d'accès complémentaires :
 
-1. **141 outils MCP spécialisés** pour les opérations courantes et avancées (spawn, transform, hiérarchie, undo,
+1. **146 outils MCP spécialisés** pour les opérations courantes et avancées (spawn, transform, hiérarchie, undo,
    compilation, graphes Visject, matériaux, rig/squelette, blend shapes, particules, terrain, feuillage, UI…).
 2. **Accès générique par réflexion** : découverte de types, appel de n'importe quelle méthode,
    lecture/écriture de n'importe quelle propriété (statique ou d'instance) de l'API `FlaxEngine.*` / `FlaxEditor.*` / code jeu.
@@ -57,7 +57,7 @@ flax-mcp/
 ├── mcp-server/                   Serveur MCP (Node.js ≥ 18, TypeScript)
 │   ├── src/index.ts              Point d'entrée stdio
 │   ├── src/client.ts             Client HTTP + découverte du port
-│   ├── src/tools/*.ts            141 outils MCP
+│   ├── src/tools/*.ts            146 outils MCP
 │   └── scripts/smoke.mjs         Test de fumée (sans éditeur)
 │   └── scripts/e2e.mjs           Test E2E de base (éditeur requis)
 │   └── scripts/e2e-deep.mjs      Test E2E profond (éditeur requis)
@@ -127,7 +127,7 @@ Variables d'environnement (serveur et/ou plugin) :
 ### 4. Vérifier
 
 ```bash
-npm run smoke          # handshake MCP + 141 outils + ping (sans éditeur)
+npm run smoke          # handshake MCP + 146 outils + ping (sans éditeur)
 # Ouvrez le projet dans Flax Editor, puis :
 npm run e2e            # 30 vérifications de bout en bout
 node scripts/e2e-deep.mjs   # 20 vérifications profondes (Visject, rig, particules, terrain…)
@@ -146,8 +146,7 @@ Un menu de premier niveau **MCP** est ajouté à la barre de menus :
 | Arrêter le serveur MCP | Termine le processus enfant |
 | Statut du serveur MCP | Pont, PID, chemin du serveur, projet |
 | Enregistrer mcp.json… | Dialogue d'enregistrement : écrit la configuration client (`mcpServers`) à l'emplacement choisi |
-| Installer pour VS Code (.vscode/mcp.json) | Fusionne l'entrée `flax` dans le format `servers` de VS Code, sans écraser le reste |
-| Installer pour Cursor (.cursor/mcp.json) | Fusionne l'entrée `flax` au format `mcpServers` de Cursor |
+| Installer pour… | Sous-menu par application (fusion de l'entrée `flax` sans écraser le reste du fichier) : VS Code (`.vscode/mcp.json`, format `servers`), Cursor (`.cursor/mcp.json`), **Claude Code** (`.mcp.json` à la racine du projet), **Claude Desktop** (`%APPDATA%/Claude/claude_desktop_config.json`), **Qwen Code / CLI** (`~/.qwen/settings.json`), Qwen Code projet (`.qwen/settings.json`), Windsurf (`~/.codeium/windsurf/mcp_config.json`), Gemini CLI (`~/.gemini/settings.json`) |
 | Copier la configuration MCP | Configuration JSON dans le presse-papiers |
 | Choisir le chemin du serveur… | Dialogue de fichier : mémorise l'entrée du serveur dans `Cache/flax-mcp-server.json` |
 | Ouvrir le dossier du serveur | Explorateur de fichiers sur le dossier du serveur |
@@ -160,9 +159,15 @@ Note : le serveur MCP utilise le transport **stdio** ; les clients (Qwen, Claude
 leur propre instance via `mcp.json`. Le démarrage depuis l'éditeur sert à vérifier que le serveur fonctionne
 et à le garder actif ; il reste en attente de requêtes JSON-RPC sur son stdin.
 Les mêmes opérations sont disponibles sans UI via le pont : `mcp.server_start`, `mcp.server_stop`,
-`mcp.server_status`, `mcp.export_config {path, format}`, `mcp.set_server_path {path}`.
+`mcp.server_status`, `mcp.config_targets`, `mcp.export_config {app, path?}`, `mcp.set_server_path {path}`,
+et comme outils MCP : `flax_config_targets`, `flax_install_config`, `flax_server_start`, `flax_server_stop`,
+`flax_server_status`.
 
-## Catalogue des outils (141)
+Pour Claude Code, le fichier `.mcp.json` de projet est pris en compte au lancement de `claude` dans le dossier
+du projet (approbation demandée au premier usage) ; l'entrée peut aussi être ajoutée en scope utilisateur via
+`claude mcp add-json flax '<contenu de l'entrée>' --scope user`.
+
+## Catalogue des outils (146)
 
 ### Diagnostic & projet
 `flax_ping`, `flax_project_info`, `flax_save_all`
@@ -237,6 +242,9 @@ Json Asset, Physical Material… tout proxy de contenu enregistré), `flax_delet
 
 ### Casts physiques supplémentaires
 `flax_sphere_cast`, `flax_box_cast`, `flax_line_cast`, `flax_overlap_box`
+
+### Administration du MCP
+`flax_config_targets`, `flax_install_config`, `flax_server_start`, `flax_server_stop`, `flax_server_status`
 
 ### Accès complet à l'API du moteur
 `flax_list_types`, `flax_type_info`, `flax_call_method`, `flax_get_property`, `flax_set_property`,

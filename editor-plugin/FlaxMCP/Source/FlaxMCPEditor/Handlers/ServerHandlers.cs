@@ -16,6 +16,7 @@ namespace FlaxMCPEditor
             bridge.Register("mcp.server_stop", ServerStop);
             bridge.Register("mcp.server_status", ServerStatus);
             bridge.Register("mcp.export_config", ExportConfig);
+            bridge.Register("mcp.config_targets", ConfigTargets);
             bridge.Register("mcp.set_server_path", SetServerPath);
         }
 
@@ -47,21 +48,43 @@ namespace FlaxMCPEditor
 
         private static object ExportConfig(JObject args)
         {
-            var path = JsonHelper.Str(args, "path");
-            if (string.IsNullOrEmpty(path)) throw new McpException("Missing 'path' for the configuration file.");
-            path = JsonHelper.NormalizePath(path);
-            var format = JsonHelper.Str(args, "format", "generic");
-            if (string.Equals(format, "generic", System.StringComparison.OrdinalIgnoreCase))
+            var app = JsonHelper.Str(args, "app") ?? JsonHelper.Str(args, "format", "generic");
+            if (string.Equals(app, "generic", System.StringComparison.OrdinalIgnoreCase))
             {
+                var path = JsonHelper.Str(args, "path");
+                if (string.IsNullOrEmpty(path)) throw new McpException("Missing 'path' for the configuration file.");
+                path = JsonHelper.NormalizePath(path);
                 var dir = Path.GetDirectoryName(path);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                File.WriteAllText(path, McpServer.BuildConfig(format).ToString());
+                File.WriteAllText(path, McpServer.BuildConfig("mcpServers").ToString());
+                return new { path, app = "generic", rootKey = "mcpServers" };
             }
-            else
+            if (!McpServer.TryGetTarget(app, out var target))
             {
-                McpServer.InstallConfig(format, path);
+                var names = new System.Collections.Generic.List<string>();
+                foreach (var t in McpServer.AppTargets) names.Add(t.App);
+                throw new McpException($"Unknown app '{app}'. Supported: {string.Join(", ", names)} (or 'generic' with an explicit path).");
             }
-            return new { path, format };
+            var explicitPath = JsonHelper.Str(args, "path");
+            var dest = string.IsNullOrEmpty(explicitPath) ? target.Path : JsonHelper.NormalizePath(explicitPath);
+            McpServer.InstallConfig(target.RootKey, dest);
+            return new { path = dest, app = target.App, rootKey = target.RootKey };
+        }
+
+        private static object ConfigTargets(JObject args)
+        {
+            var arr = new JArray();
+            foreach (var t in McpServer.AppTargets)
+            {
+                arr.Add(new JObject
+                {
+                    ["app"] = t.App,
+                    ["label"] = t.Label,
+                    ["path"] = t.Path,
+                    ["rootKey"] = t.RootKey,
+                });
+            }
+            return arr;
         }
 
         private static object SetServerPath(JObject args)

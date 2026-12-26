@@ -141,8 +141,63 @@ namespace FlaxMCPEditor
             Debug.Log("[FlaxMCP] MCP server stopped.");
         }
 
-        /// <summary>Builds the MCP client configuration JSON for the given format.</summary>
-        public static JObject BuildConfig(string format)
+        /// <summary>A supported MCP client application and its configuration file.</summary>
+        public sealed class AppTarget
+        {
+            /// <summary>Machine name used by the bridge commands.</summary>
+            public string App;
+            /// <summary>Human-readable label for the menu.</summary>
+            public string Label;
+            /// <summary>Configuration file path.</summary>
+            public string Path;
+            /// <summary>Root JSON key holding the servers map.</summary>
+            public string RootKey;
+        }
+
+        private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+        private static string ClaudeDesktopConfig
+        {
+            get
+            {
+                if (System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows))
+                    return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Claude", "claude_desktop_config.json");
+                if (System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.OSX))
+                    return Path.Combine(Home, "Library", "Application Support", "Claude", "claude_desktop_config.json");
+                return Path.Combine(Home, ".config", "Claude", "claude_desktop_config.json");
+            }
+        }
+
+        /// <summary>Supported client applications with their config file locations and formats.</summary>
+        public static AppTarget[] AppTargets => new[]
+        {
+            new AppTarget { App = "vscode", Label = "VS Code (projet : .vscode/mcp.json)", Path = StringUtils.CombinePaths(Globals.ProjectFolder, ".vscode", "mcp.json"), RootKey = "servers" },
+            new AppTarget { App = "cursor", Label = "Cursor (projet : .cursor/mcp.json)", Path = StringUtils.CombinePaths(Globals.ProjectFolder, ".cursor", "mcp.json"), RootKey = "mcpServers" },
+            new AppTarget { App = "claude-code", Label = "Claude Code (projet : .mcp.json)", Path = StringUtils.CombinePaths(Globals.ProjectFolder, ".mcp.json"), RootKey = "mcpServers" },
+            new AppTarget { App = "claude-desktop", Label = "Claude Desktop (utilisateur)", Path = ClaudeDesktopConfig, RootKey = "mcpServers" },
+            new AppTarget { App = "qwen", Label = "Qwen Code / CLI (utilisateur : ~/.qwen/settings.json)", Path = Path.Combine(Home, ".qwen", "settings.json"), RootKey = "mcpServers" },
+            new AppTarget { App = "qwen-project", Label = "Qwen Code (projet : .qwen/settings.json)", Path = StringUtils.CombinePaths(Globals.ProjectFolder, ".qwen", "settings.json"), RootKey = "mcpServers" },
+            new AppTarget { App = "windsurf", Label = "Windsurf (utilisateur : ~/.codeium/windsurf/mcp_config.json)", Path = Path.Combine(Home, ".codeium", "windsurf", "mcp_config.json"), RootKey = "mcpServers" },
+            new AppTarget { App = "gemini", Label = "Gemini CLI (utilisateur : ~/.gemini/settings.json)", Path = Path.Combine(Home, ".gemini", "settings.json"), RootKey = "mcpServers" },
+        };
+
+        /// <summary>Finds a client application target by machine name (case-insensitive).</summary>
+        public static bool TryGetTarget(string app, out AppTarget target)
+        {
+            foreach (var t in AppTargets)
+            {
+                if (string.Equals(t.App, app, StringComparison.OrdinalIgnoreCase))
+                {
+                    target = t;
+                    return true;
+                }
+            }
+            target = null;
+            return false;
+        }
+
+        /// <summary>Builds the MCP client configuration JSON under the given root key.</summary>
+        public static JObject BuildConfig(string rootKey)
         {
             var serverPath = ResolveServerPath() ?? "<chemin/vers/flax-mcp/mcp-server/dist/index.js>";
             var entry = new JObject
@@ -155,14 +210,12 @@ namespace FlaxMCPEditor
                     ["FLAX_MCP_PORT"] = BridgePort.ToString(),
                 },
             };
-            var rootKey = string.Equals(format, "vscode", StringComparison.OrdinalIgnoreCase) ? "servers" : "mcpServers";
             return new JObject { [rootKey] = new JObject { ["flax"] = entry } };
         }
 
         /// <summary>Writes (merging into an existing file) the client configuration.</summary>
-        public static string InstallConfig(string format, string path)
+        public static string InstallConfig(string rootKey, string path)
         {
-            var rootKey = string.Equals(format, "vscode", StringComparison.OrdinalIgnoreCase) ? "servers" : "mcpServers";
             JObject root = null;
             if (File.Exists(path))
             {
@@ -175,7 +228,7 @@ namespace FlaxMCPEditor
                 servers = new JObject();
                 root[rootKey] = servers;
             }
-            servers["flax"] = BuildConfig(format)[rootKey]["flax"];
+            servers["flax"] = BuildConfig(rootKey)[rootKey]["flax"];
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             File.WriteAllText(path, root.ToString());

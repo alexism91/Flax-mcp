@@ -236,6 +236,19 @@ await step("list assets", async () => {
   assert(json.items?.length > 0, "no assets listed");
 });
 
+await step("config targets + per-app export", async () => {
+  const fs = await import("node:fs");
+  const { json: targets } = await callTool("flax_config_targets");
+  assert(Array.isArray(targets) && targets.length >= 8, "config targets missing");
+  for (const app of ["vscode", "claude-code", "qwen"]) {
+    const { json: exp } = await callTool("flax_install_config", { app, path: `Cache/mcp-cfg-${app}.json` });
+    const content = JSON.parse(fs.readFileSync(exp.path, "utf8"));
+    const rootKey = app === "vscode" ? "servers" : "mcpServers";
+    assert(content[rootKey]?.flax?.command === "node", `bad config for ${app}: ${JSON.stringify(content)}`);
+    fs.unlinkSync(exp.path);
+  }
+});
+
 await step("editor state", async () => {
   const { json } = await callTool("flax_editor_state");
   assert(typeof json.isPlayMode === "boolean", "no play mode flag");

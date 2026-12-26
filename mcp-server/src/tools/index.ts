@@ -16,6 +16,7 @@ import { registerMaterialTools } from "./materials.js";
 import { registerVisjectTools } from "./visject.js";
 import { registerRigTools } from "./rig.js";
 import { registerWorldTools } from "./world.js";
+import { registerAdminTools } from "./admin.js";
 
 export function registerAllTools(server: McpServer, client: FlaxClient): void {
   registerProjectTools(server, client);
@@ -34,4 +35,5 @@ export function registerAllTools(server: McpServer, client: FlaxClient): void {
   registerVisjectTools(server, client);
   registerRigTools(server, client);
   registerWorldTools(server, client);
+  registerAdminTools(server, client);
 }
