@@ -13,11 +13,14 @@ d'accès complémentaires :
    tous les assemblies chargés, exécuté sur le main thread) : tout ce que le moteur expose est accessible.
 
 Testé de bout en bout sur **Flax 1.13.7015.2** (Windows x64, .NET 11) :
-- **30/30** vérifications E2E de base (pile complète client MCP → stdio → HTTP → éditeur) : création/compilation/attachement
-  de script, undo/redo, raycast, création de matériau, capture d'écran renvoyée en image…
+- **31/31** vérifications E2E de base (pile complète client MCP → stdio → HTTP → éditeur) : création/compilation/attachement
+  de script, undo/redo, raycast, création de matériau, capture d'écran renvoyée en image, exports de config par app…
 - **20/20** vérifications E2E profondes : édition de graphe Visject (création de paramètre, valeurs de nœud, connexions,
   sauvegarde, suppression), rig/squelette (os, transformations, blend shapes), particules, terrain (heightmap),
   feuillage, arbre UI, navigation, casts physiques, scene animation.
+- **146/146** test exhaustif par outil (`scripts/e2e-all.mjs`) : chaque outil appelé avec des arguments sûrs,
+  matrice de couverture pass/warn/fail, pré-nettoyage idempotent et nettoyage complet (acteurs, assets, scripts,
+  configs temporaires). Aucun outil non couvert.
 
 ---
 
@@ -61,6 +64,7 @@ flax-mcp/
 │   └── scripts/smoke.mjs         Test de fumée (sans éditeur)
 │   └── scripts/e2e.mjs           Test E2E de base (éditeur requis)
 │   └── scripts/e2e-deep.mjs      Test E2E profond (éditeur requis)
+│   └── scripts/e2e-all.mjs       Test exhaustif des 146 outils (éditeur requis)
 └── scripts/install-plugin.mjs    Installation du plugin dans un projet
 ```
 
@@ -131,6 +135,7 @@ npm run smoke          # handshake MCP + 146 outils + ping (sans éditeur)
 # Ouvrez le projet dans Flax Editor, puis :
 npm run e2e            # 30 vérifications de bout en bout
 node scripts/e2e-deep.mjs   # 20 vérifications profondes (Visject, rig, particules, terrain…)
+node scripts/e2e-all.mjs    # chaque outil (146) : matrice de couverture + nettoyage
 ```
 
 Dans l'éditeur, un bouton **MCP** apparaît dans la barre d'outils ; la log affiche
@@ -363,6 +368,11 @@ GUID/nom/chemin hiérarchique (`Scene/Parent/Enfant`).
   contenu (`flax_create_asset`, `flax_material_create_instance`) ou importez des fichiers (`flax_import_asset`).
 - `flax_visject_add_node` demande des ids d'archétype (group/type) : découvrez-les via `flax_visject_inspect`
   ou `flax_visject_parameter_archetype` ; pour les paramètres, préférez `flax_visject_add_parameter`.
+- Quirks moteur vérifiés et compensés par le plugin : `PrefabManager.CreatePrefab` et `Editor.CreateVisualScript`
+  renvoient `false` même en cas de succès (vérification sur disque à la place) ; les assets de scène utilisent
+  l'extension `.scene` (conversion automatique depuis `.flax`) ; `KeyboardKeys.Spacebar` est le nom réel
+  (`Space` accepté en alias) ; les valeurs de nœuds Visject sont converties vers les types CLR de l'archétype
+  (Guid, etc.) ; `Tag` se résout via la liste des tags du projet.
 
 ## Licence
 

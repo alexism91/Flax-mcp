@@ -305,7 +305,37 @@ namespace FlaxMCPEditor
                 var position = new Float2(JsonHelper.Float(args, "x"), JsonHelper.Float(args, "y"));
                 object[] values = null;
                 if (args["values"] is JArray va)
-                    values = va.Select(v => v.ToObject<object>()).ToArray();
+                {
+                    // Convert JSON values to the archetype's CLR value types (e.g. Guid, not string).
+                    object[] defaults = null;
+                    if (RV(surface, "NodeArchetypes") is System.Collections.IEnumerable groups)
+                    {
+                        foreach (var g in groups)
+                        {
+                            if (Convert.ToInt32(RV(g, "GroupID")) != group) continue;
+                            if (RV(g, "Archetypes") is System.Collections.IEnumerable archetypes)
+                            {
+                                foreach (var a in archetypes)
+                                {
+                                    if (Convert.ToInt32(RV(a, "TypeID")) == type)
+                                    {
+                                        defaults = RV(a, "DefaultValues") as object[];
+                                        break;
+                                    }
+                                }
+                            }
+                            break;
+                        }
+                    }
+                    values = new object[va.Count];
+                    for (int i = 0; i < va.Count; i++)
+                    {
+                        var targetType = defaults != null && i < defaults.Length && defaults[i] != null
+                            ? defaults[i].GetType()
+                            : typeof(object);
+                        values[i] = JsonHelper.FromJson(va[i], targetType);
+                    }
+                }
                 SurfaceNode spawned = null;
                 surface.Context.SpawnNode(group, type, position, values, n => spawned = n);
                 if (spawned == null && values != null)

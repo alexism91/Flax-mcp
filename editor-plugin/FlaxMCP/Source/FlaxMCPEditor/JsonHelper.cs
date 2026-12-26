@@ -285,6 +285,30 @@ namespace FlaxMCPEditor
             if (type == typeof(uint)) return token.Value<uint>();
             if (type == typeof(byte)) return token.Value<byte>();
             if (type == typeof(short)) return token.Value<short>();
+            if (type == typeof(Tag))
+            {
+                var name = token.Value<string>();
+                var settings = FlaxEditor.Content.Settings.GameSettings.Load();
+                var tags = settings?.LayersAndTags != null
+                    ? JObject.Parse(settings.LayersAndTags.Data)["Tags"] as JArray
+                    : null;
+                if (tags != null)
+                {
+                    for (int i = 0; i < tags.Count; i++)
+                    {
+                        if (string.Equals(tags[i].Value<string>(), name, StringComparison.OrdinalIgnoreCase))
+                            return new Tag((uint)i);
+                    }
+                }
+                throw new McpException($"Unknown tag '{name}' (not present in the project Tags list).");
+            }
+            // Engine structs constructible from a string.
+            if (type.IsValueType && token.Type == JTokenType.String)
+            {
+                var ctor = type.GetConstructor(new[] { typeof(string) });
+                if (ctor != null)
+                    return ctor.Invoke(new object[] { token.Value<string>() });
+            }
             var raw = token.Type == JTokenType.String ? token.Value<string>() : token.ToString();
             return Convert.ChangeType(raw, type);
         }

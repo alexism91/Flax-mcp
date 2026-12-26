@@ -28,7 +28,7 @@ export function registerSceneTools(server: McpServer, client: FlaxClient): void 
     });
 
   simpleTool(server, client, "flax_create_scene", "scene.create",
-    "Create a new empty scene asset and open it. Path example: Content/Scenes/MyLevel.flax",
+    "Create a new empty scene asset and open it. Flax scenes use the .scene extension (a .flax suffix is converted automatically). Path example: Content/Scenes/MyLevel.scene",
     {
       path: z.string().describe("Asset path for the new scene (.flax)"),
       open: z.boolean().optional().describe("Open the scene after creation (default true)"),

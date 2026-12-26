@@ -469,9 +469,15 @@ namespace FlaxMCPEditor
             path = JsonHelper.NormalizePath(path);
             if (!path.EndsWith(".flax", StringComparison.OrdinalIgnoreCase)) path += ".flax";
             bool autoLink = JsonHelper.Bool(args, "autoLink", true);
-            if (!PrefabManager.CreatePrefab(actor, path, autoLink))
-                throw new McpException("Prefab creation failed.");
-            Content.GetAssetInfo(path, out var info);
+            // The engine bool is unreliable (returns false even on success); verify on disk instead.
+            PrefabManager.CreatePrefab(actor, path, autoLink);
+            if (!System.IO.File.Exists(path))
+                throw new McpException("Prefab creation failed (no file written).");
+            if (!Content.GetAssetInfo(path, out var info))
+            {
+                Editor.Instance.ContentDatabase.Rebuild(true);
+                Content.GetAssetInfo(path, out info);
+            }
             return new { path, id = info.ID.ToString() };
         }
 

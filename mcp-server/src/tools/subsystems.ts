@@ -16,7 +16,7 @@ export function registerSubsystemTools(server: McpServer, client: FlaxClient): v
     { name: z.string() });
 
   simpleTool(server, client, "flax_input_key", "input.get_key",
-    "Read keyboard key state. mode: down (held), pressed (this frame), up (released this frame). Key names from FlaxEngine.KeyboardKeys (e.g. Space, A, LeftShift).",
+    "Read keyboard key state. mode: down (held), pressed (this frame), up (released this frame). Key names from FlaxEngine.KeyboardKeys (e.g. Spacebar, A, LeftShift; 'Space' is accepted as an alias).",
     { key: z.string(), mode: z.enum(["down", "pressed", "up"]).optional() });
 
   simpleTool(server, client, "flax_input_mouse_button", "input.get_mouse_button",

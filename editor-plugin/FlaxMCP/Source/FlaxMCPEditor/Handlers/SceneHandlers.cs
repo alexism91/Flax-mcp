@@ -93,12 +93,19 @@ namespace FlaxMCPEditor
             if (string.IsNullOrEmpty(path))
                 throw new McpException("Missing 'path' for the new scene asset (e.g. Content/Scenes/MyScene.flax).");
             path = JsonHelper.NormalizePath(path);
-            if (!path.EndsWith(".flax", StringComparison.OrdinalIgnoreCase))
-                path += ".flax";
+            // Flax scene assets use the .scene extension.
+            if (path.EndsWith(".flax", StringComparison.OrdinalIgnoreCase))
+                path = path.Substring(0, path.Length - 5) + ".scene";
+            else if (!path.EndsWith(".scene", StringComparison.OrdinalIgnoreCase))
+                path += ".scene";
             var editor = Editor.Instance;
             editor.Scene.CreateSceneFile(path);
             if (!Content.GetAssetInfo(path, out var info))
-                throw new McpException($"Scene file created but asset not found: {path}");
+            {
+                editor.ContentDatabase.Rebuild(true);
+                if (!Content.GetAssetInfo(path, out info))
+                    throw new McpException($"Scene file created but asset not found: {path}");
+            }
             if (JsonHelper.Bool(args, "open", true))
                 editor.Scene.OpenScene(info.ID, false);
             return new { id = info.ID.ToString(), path };

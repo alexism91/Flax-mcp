@@ -60,7 +60,10 @@ namespace FlaxMCPEditor
 
         private static object GetKey(JObject args)
         {
-            var key = (KeyboardKeys)Enum.Parse(typeof(KeyboardKeys), JsonHelper.Str(args, "key"), true);
+            var keyName = JsonHelper.Str(args, "key");
+            if (string.Equals(keyName, "space", StringComparison.OrdinalIgnoreCase))
+                keyName = "Spacebar";
+            var key = (KeyboardKeys)Enum.Parse(typeof(KeyboardKeys), keyName, true);
             var mode = JsonHelper.Str(args, "mode", "down");
             bool value = mode.ToLowerInvariant() switch
             {
@@ -275,9 +278,15 @@ namespace FlaxMCPEditor
             if (string.IsNullOrEmpty(path)) throw new McpException("Missing 'path' (e.g. Content/Scripts/MyVisualScript.flax).");
             path = JsonHelper.NormalizePath(path);
             var baseTypename = JsonHelper.Str(args, "baseTypename", "FlaxEngine.Script");
-            if (!Editor.CreateVisualScript(path, baseTypename))
-                throw new McpException("Visual script creation failed.");
-            Content.GetAssetInfo(path, out var info);
+            // The engine bool is unreliable (false even on success); verify on disk instead.
+            Editor.CreateVisualScript(path, baseTypename);
+            if (!System.IO.File.Exists(path))
+                throw new McpException("Visual script creation failed (no file written).");
+            if (!Content.GetAssetInfo(path, out var info))
+            {
+                Editor.Instance.ContentDatabase.Rebuild(true);
+                Content.GetAssetInfo(path, out info);
+            }
             return new { path, id = info.ID.ToString(), baseTypename };
         }
 
