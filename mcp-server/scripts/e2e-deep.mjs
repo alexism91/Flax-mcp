@@ -102,6 +102,10 @@ try {
   }
 }
 
+// The scene edits made below are dropped at the end, unless the scene already held unsaved work.
+const { json: initialScenes } = await callTool("flax_list_scenes");
+const wasEdited = initialScenes.some((s) => s.isEdited);
+
 const matPath = "Content/MCP_DeepMat.flax";
 const instPath = "Content/MCP_DeepMatInst.flax";
 const skinnedPath = "Content/MCP_DeepSkinned.flax";
@@ -303,6 +307,11 @@ await step("cleanup actors", async () => {
       if (!/not found/i.test(err.message)) throw err;
     }
   }
+});
+
+await step("cleanup scene edits", async () => {
+  if (wasEdited) return "skip";
+  await callTool("flax_reload_scenes");
 });
 
 await step("cleanup assets", async () => {

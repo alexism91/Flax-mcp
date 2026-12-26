@@ -68,7 +68,7 @@ export function registerSubsystemTools(server: McpServer, client: FlaxClient): v
   simpleTool(server, client, "flax_particles_pause", "particles.pause", "Pause a ParticleEffect.", { actorId });
   simpleTool(server, client, "flax_particles_reset", "particles.reset", "Reset a ParticleEffect simulation.", { actorId });
   simpleTool(server, client, "flax_particles_set_parameter", "particles.set_parameter",
-    "Set a particle emitter parameter (track name + parameter name).",
+    "Set a particle emitter parameter (track name + parameter name, see flax_particles_parameters). Fails if the parameter does not exist.",
     { actorId, track: z.string(), name: z.string(), value: z.any() });
 
   // Settings

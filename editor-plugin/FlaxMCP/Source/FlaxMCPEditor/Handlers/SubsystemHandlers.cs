@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using FlaxEditor;
 using FlaxEditor.Content.Settings;
 using FlaxEngine;
@@ -231,8 +232,15 @@ namespace FlaxMCPEditor
             var effect = ResolveParticleEffect(args);
             var track = JsonHelper.Str(args, "track");
             var name = JsonHelper.Str(args, "name");
-            if (string.IsNullOrEmpty(track) || string.IsNullOrEmpty(name))
+            // An empty track name is valid: tracks of particle systems created from code have no name.
+            if (track == null || string.IsNullOrEmpty(name))
                 throw new McpException("Missing 'track' (emitter track name) or 'name' (parameter name).");
+            // The engine ignores unknown parameters (it only logs a failed check).
+            if (effect.GetParameter(track, name) == null)
+            {
+                var available = string.Join(", ", (effect.Parameters ?? Array.Empty<ParticleEffectParameter>()).Select(p => $"{p.TrackName}/{p.Name}"));
+                throw new McpException($"Particle effect '{effect.Name}' has no parameter '{name}' on track '{track}'. Available (track/name): {(available.Length > 0 ? available : "none")}.");
+            }
             var current = effect.GetParameterValue(track, name);
             var value = args["value"];
             object converted = current != null ? JsonHelper.FromJson(value, current.GetType()) : value?.ToObject<object>();

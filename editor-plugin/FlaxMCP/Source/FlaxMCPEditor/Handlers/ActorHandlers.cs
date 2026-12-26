@@ -465,17 +465,26 @@ namespace FlaxMCPEditor
         {
             var actor = ResolveArg(args);
             var path = JsonHelper.Str(args, "path");
-            if (string.IsNullOrEmpty(path)) throw new McpException("Missing 'path' for the prefab asset (e.g. Content/Prefabs/MyPrefab.flax).");
+            if (string.IsNullOrEmpty(path)) throw new McpException("Missing 'path' for the prefab asset (e.g. Content/Prefabs/MyPrefab.prefab).");
             path = JsonHelper.NormalizePath(path);
-            if (!path.EndsWith(".flax", StringComparison.OrdinalIgnoreCase)) path += ".flax";
+            // Flax prefabs are JSON assets with the .prefab extension: the engine cannot load them back from a .flax file.
+            if (path.EndsWith(".flax", StringComparison.OrdinalIgnoreCase))
+                path = path.Substring(0, path.Length - 5) + ".prefab";
+            else if (!path.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase))
+                path += ".prefab";
             bool autoLink = JsonHelper.Bool(args, "autoLink", true);
             // The engine bool is unreliable (returns false even on success); verify on disk instead.
             PrefabManager.CreatePrefab(actor, path, autoLink);
             if (!System.IO.File.Exists(path))
                 throw new McpException("Prefab creation failed (no file written).");
+            // Make the new file known to the editor right away.
+            var db = Editor.Instance.ContentDatabase;
+            var folder = db.Find(StringUtils.NormalizePath(System.IO.Path.GetDirectoryName(path)));
+            if (folder != null)
+                db.RefreshFolder(folder, false);
             if (!Content.GetAssetInfo(path, out var info))
             {
-                Editor.Instance.ContentDatabase.Rebuild(true);
+                db.Rebuild(true);
                 Content.GetAssetInfo(path, out info);
             }
             return new { path, id = info.ID.ToString() };
